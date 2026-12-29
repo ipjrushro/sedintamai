@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { supabase } from './supabase';
-import { Shield, ShieldCheck, CalendarDays, Users, LogOut, LockKeyhole, ArrowUpRight, Menu, X, Radio, FileText, ChevronRight, RefreshCw } from 'lucide-react';
+import { Shield, ShieldCheck, CalendarDays, Users, LogOut, LockKeyhole, ArrowUpRight, Menu, X, Radio, FileText, ChevronRight, RefreshCw, Plus, Mic, MicOff, PhoneOff, Video, Clock3, Headphones, CircleDot } from 'lucide-react';
 import './style.css';
 
 function App() {
@@ -18,6 +18,21 @@ function App() {
   const [participantsError, setParticipantsError] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('TOATE');
   const [error, setError] = useState('');
+  const [meetings, setMeetings] = useState([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
+  const [meetingError, setMeetingError] = useState('');
+  const [showCreateMeeting, setShowCreateMeeting] = useState(false);
+  const [meetingTitle, setMeetingTitle] = useState('');
+  const [meetingDepartment, setMeetingDepartment] = useState('POLITIE');
+  const [meetingDescription, setMeetingDescription] = useState('');
+  const [activeMeeting, setActiveMeeting] = useState(null);
+  const [micEnabled, setMicEnabled] = useState(true);
+  const [localStream, setLocalStream] = useState(null);
+  const [remoteStreams, setRemoteStreams] = useState({});
+  const [voiceError, setVoiceError] = useState('');
+  const peerConnections = React.useRef({});
+  const voiceChannel = React.useRef(null);
+  const localAudioRef = React.useRef(null);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -150,6 +165,117 @@ function App() {
     return () => { cancelled = true; };
   }, [session, page]);
 
+  useEffect(() => {
+    if (!session || page !== 'meetings' || !supabase) return;
+    let cancelled = false;
+    const loadMeetings = async () => {
+      setMeetingsLoading(true); setMeetingError('');
+      const { data, error: queryError } = await supabase.from('meetings').select('*').order('created_at', { ascending: false });
+      if (!cancelled) {
+        if (queryError) setMeetingError(queryError.message);
+        else setMeetings(data || []);
+        setMeetingsLoading(false);
+      }
+    };
+    loadMeetings();
+    const channel = supabase.channel('rush-meetings-list')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meetings' }, loadMeetings)
+      .subscribe();
+    return () => { cancelled = true; supabase.removeChannel(channel); };
+  }, [session, page]);
+
+  const createMeeting = async (e) => {
+    e.preventDefault();
+    if (!meetingTitle.trim()) return;
+    setMeetingError('');
+    const { data: result, error: insertError } = await supabase.from('meetings').insert({
+      title: meetingTitle.trim(), department: meetingDepartment,
+      description: meetingDescription.trim(), created_by: session.user.id,
+      host_name: profile?.display_name || session.user.user_metadata?.full_name || 'Conducător',
+      status: 'live'
+    }).select().single();
+    if (insertError) { setMeetingError(insertError.message); return; }
+    setMeetings(current => [result, ...current]);
+    setShowCreateMeeting(false); setMeetingTitle(''); setMeetingDescription('');
+    await joinMeeting(result);
+  };
+
+  const joinMeeting = async (meeting) => {
+    setVoiceError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      setLocalStream(stream); setMicEnabled(true); setActiveMeeting(meeting);
+      const channel = supabase.channel(`rush-voice-${meeting.id}`, {
+        config: { broadcast: { self: false }, presence: { key: session.user.id } }
+      });
+      const makePeer = (peerId) => {
+        if (peerConnections.current[peerId]) return peerConnections.current[peerId];
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+        stream.getTracks().forEach(track => pc.addTrack(track, stream));
+        pc.onicecandidate = (event) => {
+          if (event.candidate) channel.send({ type: 'broadcast', event: 'ice', payload: { to: peerId, from: session.user.id, candidate: event.candidate } });
+        };
+        pc.ontrack = (event) => setRemoteStreams(old => ({ ...old, [peerId]: event.streams[0] }));
+        pc.onconnectionstatechange = () => {
+          if (['failed','closed','disconnected'].includes(pc.connectionState)) {
+            setRemoteStreams(old => { const next={...old}; delete next[peerId]; return next; });
+          }
+        };
+        peerConnections.current[peerId] = pc;
+        return pc;
+      };
+      channel.on('broadcast', { event: 'join' }, async ({ payload }) => {
+        if (payload.from === session.user.id) return;
+        const pc = makePeer(payload.from);
+        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        await channel.send({ type: 'broadcast', event: 'offer', payload: { to: payload.from, from: session.user.id, offer } });
+      }).on('broadcast', { event: 'offer' }, async ({ payload }) => {
+        if (payload.to !== session.user.id) return;
+        const pc = makePeer(payload.from); await pc.setRemoteDescription(payload.offer);
+        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+        await channel.send({ type: 'broadcast', event: 'answer', payload: { to: payload.from, from: session.user.id, answer } });
+      }).on('broadcast', { event: 'answer' }, async ({ payload }) => {
+        if (payload.to === session.user.id) await peerConnections.current[payload.from]?.setRemoteDescription(payload.answer);
+      }).on('broadcast', { event: 'ice' }, async ({ payload }) => {
+        if (payload.to === session.user.id) {
+          try { await peerConnections.current[payload.from]?.addIceCandidate(payload.candidate); } catch {}
+        }
+      }).on('presence', { event: 'sync' }, async () => {
+        const ids = Object.keys(channel.presenceState()).filter(id => id !== session.user.id);
+        for (const id of ids) {
+          if (session.user.id < id) {
+            const pc = makePeer(id); const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            await channel.send({ type: 'broadcast', event: 'offer', payload: { to: id, from: session.user.id, offer } });
+          }
+        }
+      });
+      await channel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({ name: profile?.display_name || 'Participant', joined_at: new Date().toISOString() });
+          await channel.send({ type: 'broadcast', event: 'join', payload: { from: session.user.id } });
+        }
+      });
+      voiceChannel.current = channel;
+    } catch (err) {
+      setVoiceError(err?.name === 'NotAllowedError' ? 'Permite accesul la microfon în browser pentru a intra în ședință.' : `Nu am putut porni microfonul: ${err.message}`);
+      setActiveMeeting(null);
+    }
+  };
+
+  const leaveMeeting = async () => {
+    Object.values(peerConnections.current).forEach(pc => pc.close());
+    peerConnections.current = {};
+    if (voiceChannel.current) { await supabase.removeChannel(voiceChannel.current); voiceChannel.current = null; }
+    localStream?.getTracks().forEach(track => track.stop());
+    setLocalStream(null); setRemoteStreams({}); setActiveMeeting(null); setVoiceError('');
+  };
+
+  const toggleMic = () => {
+    localStream?.getAudioTracks().forEach(track => { track.enabled = !micEnabled; });
+    setMicEnabled(!micEnabled);
+  };
+
   const navigate = (next) => { setPage(next); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   const login = async () => {
@@ -219,8 +345,27 @@ function App() {
           <div className="notice"><FileText size={18}/><span><b>{rolesLoading ? 'Se verifică apartenența Discord…' : discordRoles?.departments?.length ? 'Roluri Discord confirmate.' : 'Cont conectat.'}</b> {rolesLoading ? 'Așteaptă verificarea rolurilor din serverul DISCORD MAI.' : discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department}: ${item.rank}`).join(' • ') : rolesError || 'Nu a fost identificat încă un rol de Poliție sau DIICOT pentru acest cont.'}</span></div>
         </>}
         {page==='meetings' && <div className="page-wrap">
-          <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / ACTIVITATE</div><h2>Ședințe</h2><p>Calendarul ședințelor oficiale ale departamentelor.</p></div><div className="status-chip"><i/> PROGRAMĂRI OFICIALE</div></div>
-          <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Ședințele vor apărea aici</h3><p>Momentan nu există ședințe publicate. Zona este pregătită pentru programări, detalii și evidența prezenței.</p></div>
+          <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / CENTRU DE COMANDĂ</div><h2>Ședințe live</h2><p>Pornește o ședință, intră în sala vocală și discută în timp real.</p></div><button className="primary-action" onClick={()=>setShowCreateMeeting(true)}><Plus size={17}/> Începe o ședință</button></div>
+          <div className="meeting-hero"><div className="meeting-hero-orb"><Radio size={35}/></div><div><span className="card-kicker">LIVE CLASSROOM</span><h3>Un singur loc. Toată echipa.</h3><p>Ședințe pentru Poliție și DIICOT, cu sală vocală direct în browser.</p></div><div className="live-pill"><i/> SISTEM VOCAL</div></div>
+          {meetingError && <div className="meeting-error">{meetingError}</div>}
+          {voiceError && <div className="meeting-error">{voiceError}</div>}
+          {showCreateMeeting && <form className="meeting-create" onSubmit={createMeeting}>
+            <div className="meeting-create-head"><div><span className="card-kicker">CONFIGURARE</span><h3>Pornește o ședință nouă</h3></div><button type="button" className="icon-button" onClick={()=>setShowCreateMeeting(false)}><X size={18}/></button></div>
+            <label>Titlul ședinței<input required value={meetingTitle} onChange={e=>setMeetingTitle(e.target.value)} placeholder="Ex: Ședință operativă săptămânală"/></label>
+            <label>Departament<select value={meetingDepartment} onChange={e=>setMeetingDepartment(e.target.value)}><option value="POLITIE">Poliție</option><option value="DIICOT">DIICOT</option><option value="COMUN">Poliție + DIICOT</option></select></label>
+            <label>Descriere<textarea value={meetingDescription} onChange={e=>setMeetingDescription(e.target.value)} placeholder="Subiecte și informații pentru participanți…"/></label>
+            <button className="primary-action" type="submit"><Radio size={16}/> Creează și intră în ședință</button>
+          </form>}
+          {activeMeeting && <section className="voice-room">
+            <div className="voice-room-head"><div><span className="live-pill"><i/> ÎN DIRECT</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.department} · Sala vocală</p></div><button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Părăsește sala</button></div>
+            <div className="voice-stage"><div className="voice-self"><div className="voice-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon activ':'Microfon oprit'}</span><small>GAZDA / PARTICIPANT</small></div>
+              {Object.entries(remoteStreams).map(([id,stream])=><RemoteAudio key={id} stream={stream} />)}
+              <div className="voice-empty">{Object.keys(remoteStreams).length ? `${Object.keys(remoteStreams).length} conexiuni audio` : 'Așteptăm conectarea celorlalți participanți…'}</div>
+            </div>
+            <div className="voice-controls"><button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button><span className="voice-secure"><Headphones size={15}/> Audio prin browser</span></div>
+          </section>}
+          <div className="meeting-list-head"><div><span className="card-kicker">AGENDA OPERAȚIONALĂ</span><h3>Ședințe disponibile</h3></div><span className="meeting-total">{meetings.length} ȘEDINȚE</span></div>
+          {meetingsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă ședințele…</h3></div> : meetings.length ? <div className="meeting-list">{meetings.map(meeting=><article className="meeting-card" key={meeting.id}><div className={`meeting-dept-icon ${meeting.department==='DIICOT'?'red':''}`}><CalendarDays size={21}/></div><div className="meeting-card-info"><div className="meeting-card-meta"><span>{meeting.department}</span><span><Clock3 size={12}/> {new Date(meeting.created_at).toLocaleString('ro-RO')}</span></div><h4>{meeting.title}</h4><p>{meeting.description || 'Ședință oficială Rush Romania.'}</p><small>Organizator: {meeting.host_name || 'Conducere'}</small></div><button className="join-button" onClick={()=>joinMeeting(meeting)}><Radio size={15}/> Conectează-te</button></article>)}</div> : <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Nu există ședințe active</h3><p>Poți începe o ședință nouă folosind butonul din partea de sus.</p></div>}
         </div>}
         {page==='participants' && <div className="page-wrap">
           <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / EVIDENȚĂ</div><h2>Participanți</h2><p>Registrul membrilor identificați în serverul DISCORD MAI.</p></div><div className="status-chip"><i/> {participants.length} MEMBRI</div></div>
@@ -247,5 +392,11 @@ function App() {
   </div>;
 }
 
+
+function RemoteAudio({ stream }) {
+  const ref = React.useRef(null);
+  useEffect(() => { if (ref.current) { ref.current.srcObject = stream; ref.current.play().catch(()=>{}); } }, [stream]);
+  return <audio ref={ref} autoPlay playsInline />;
+}
 
 createRoot(document.getElementById('root')).render(<App/>);
