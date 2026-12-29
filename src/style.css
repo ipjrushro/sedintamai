@@ -289,3 +289,8 @@
 @keyframes classPulse{50%{opacity:.55;box-shadow:0 0 0 8px rgba(72,214,160,.04),0 0 8px #48d6a0}}
 @media(max-width:850px){.classroom-layout{grid-template-columns:1fr}.classroom-sidebar{order:2}.classroom-heading{align-items:flex-start;flex-direction:column}.classroom-attendance{align-self:flex-start}}
 @media(max-width:560px){.voice-room{padding:14px;border-radius:16px}.classroom-topline{align-items:flex-start;flex-direction:column}.classroom-heading h3{font-size:25px}.classroom-toolbar{flex-wrap:wrap;justify-content:center}.toolbar-status{width:100%;margin:0 0 5px}.classroom-toolbar .voice-control,.classroom-end{flex:1;justify-content:center}.classroom-grid{grid-template-columns:1fr 1fr}.classroom-person{min-height:145px}}
+
+/* LiveKit audio tracks are mounted here; keep them accessible to the browser. */
+.livekit-audio-output { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.classroom-member .voice-control { margin-left: auto; padding: 7px 10px; font-size: 11px; }
+.classroom-member .voice-control:disabled { opacity: .55; cursor: wait; }
