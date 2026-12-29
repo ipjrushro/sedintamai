@@ -13,9 +13,53 @@ function App() {
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => listener.subscription.unsubscribe();
+
+    let active = true;
+    // Subscribe before reading the initial session so auth events are not missed.
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (active) setSession(nextSession);
+    });
+
+    const restoreSession = async () => {
+      try {
+        // Supabase normally processes OAuth fragments automatically. This fallback
+        // also handles deployments where the browser returns with tokens in the URL.
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const accessToken = hash.get('access_token');
+        const refreshToken = hash.get('refresh_token');
+
+        if (accessToken && refreshToken) {
+          const { data, error: sessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (sessionError) throw sessionError;
+          if (active) setSession(data.session);
+          // Remove sensitive OAuth tokens from the visible address bar.
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+          return;
+        }
+
+        const { data, error: getSessionError } = await supabase.auth.getSession();
+        if (getSessionError) throw getSessionError;
+        if (active) setSession(data.session);
+      } catch (authError) {
+        console.error('Nu s-a putut restaura sesiunea Supabase:', authError);
+        if (active) setError('Autentificarea nu a putut fi finalizată. Încearcă din nou.');
+        // Do not leave OAuth tokens in the address bar after a failed attempt.
+        if (window.location.hash.includes('access_token')) {
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    restoreSession();
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
