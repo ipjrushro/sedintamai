@@ -10,44 +10,61 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState('');
-  const [discordAccess, setDiscordAccess] = useState(null);
-  const [rolesLoading, setRolesLoading] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
 
     let active = true;
-    // Supabase JS handles the OAuth callback URL (including the hash tokens)
-    // during client initialization. Subscribe to auth changes and then read
-    // the initialized session; do not call setSession() a second time.
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) {
-        setSession(nextSession);
-        setLoading(false);
-      }
+      if (!active) return;
+      setSession(nextSession);
+      setLoading(false);
     });
 
-    supabase.auth.getSession()
-      .then(({ data, error: sessionError }) => {
-        if (!active) return;
-        if (sessionError) {
-          console.error('Supabase getSession error:', sessionError);
-          setError(`Autentificarea nu a putut fi finalizată: ${sessionError.message}`);
-          setSession(null);
-        } else {
-          setSession(data.session);
-        }
-      })
-      .catch((sessionError) => {
-        if (!active) return;
-        console.error('Supabase session restore error:', sessionError);
-        setError(`Autentificarea nu a putut fi finalizată: ${sessionError?.message || 'Eroare necunoscută'}`);
-        setSession(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    // Explicitly finish the implicit-flow callback when Supabase returns
+    // access_token + refresh_token in the URL fragment.
+    const finishOAuth = async () => {
+      try {
+        const hash = window.location.hash;
+        const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+        const accessToken = params.get('access_token');
+        const refreshToken = params.get('refresh_token');
+        const oauthError = params.get('error_description') || params.get('error');
 
+        if (oauthError) {
+          throw new Error(decodeURIComponent(oauthError.replace(/\+/g, ' ')));
+        }
+
+        if (accessToken && refreshToken) {
+          const { data, error: setSessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (setSessionError) throw setSessionError;
+          if (active) setSession(data.session);
+
+          // Remove sensitive OAuth tokens from the address bar after storing the session.
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+          return;
+        }
+
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (active) setSession(data.session);
+      } catch (authError) {
+        console.error('Discord/Supabase OAuth callback error:', authError);
+        if (active) {
+          setError(`Autentificarea nu a putut fi finalizată: ${authError?.message || 'Eroare necunoscută'}`);
+          setSession(null);
+          // Clear OAuth error/token parameters from the visible URL.
+          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    finishOAuth();
     return () => {
       active = false;
       listener.subscription.unsubscribe();
@@ -55,20 +72,9 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session || !supabase) { setProfile(null); setDiscordAccess(null); return; }
-    let active = true;
+    if (!session || !supabase) { setProfile(null); return; }
     supabase.from('profiles').select('display_name, department, role').eq('id', session.user.id).maybeSingle()
-      .then(({ data }) => { if (active) setProfile(data); });
-    setRolesLoading(true);
-    fetch('/api/discord/roles', { headers: { authorization: `Bearer ${session.access_token}` } })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'Nu am putut verifica rolurile Discord.');
-        if (active) setDiscordAccess(data);
-      })
-      .catch((roleError) => { if (active) setDiscordAccess({ error: roleError.message }); })
-      .finally(() => { if (active) setRolesLoading(false); });
-    return () => { active = false; };
+      .then(({ data }) => setProfile(data));
   }, [session]);
 
   const login = async () => {
@@ -126,13 +132,11 @@ function App() {
         <a className="side-link"><BookOpen size={17}/> Materiale de studiu</a>
         <a className="side-link"><ClipboardList size={17}/> Teste și examene</a>
         <a className="side-link"><Users size={17}/> Participanți</a>
-        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{discordAccess?.departments?.length ? discordAccess.departments.map(item => item.department).join(' / ') : (profile?.department || 'Departament nealocat')}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
+        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{profile?.department || 'Departament nealocat'}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
       </section>
       <section className="dash-content">
         <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / PORTAL</div><h2>Bine ai venit.</h2><p>Acesta este centrul tău de instruire și activitate.</p></div><div className="status-chip"><i/> CONECTAT PRIN DISCORD</div></div>
-        <div className="welcome-card"><div><span className="card-kicker">CENTRUL DE COORDONARE</span><h3>Ședințe. Organizare. Profesionalism.</h3><p>Urmărește programările și activitățile departamentului tău.</p></div><ShieldCheck size={78} strokeWidth={1}/></div>
-        <div className="section-title">IDENTITATE ȘI ACCES DISCORD</div>
-        <div className="notice"><ShieldCheck size={18}/><span>{rolesLoading ? 'Se verifică rolurile tale pe serverul DISCORD MAI…' : discordAccess?.error ? discordAccess.error : discordAccess?.member === false ? discordAccess.message : discordAccess?.departments?.length ? discordAccess.departments.map(item => `${item.department}: ${item.rank}`).join(' • ') : 'Nu a fost găsit un rol de Poliție sau DIICOT pentru contul tău.'}</span></div>
+        <div className="welcome-card"><div><span className="card-kicker">CENTRUL DE PREGĂTIRE</span><h3>Disciplina. Pregătirea. Profesionalismul.</h3><p>Urmărește anunțurile, materialele și activitățile departamentului tău.</p></div><ShieldCheck size={78} strokeWidth={1}/></div>
         <div className="section-title">SPAȚIUL TĂU DE LUCRU</div>
         <div className="feature-grid"><Feature icon={<CalendarDays/>} title="Ședințe" desc="Programări și informații despre ședințele viitoare."/><Feature icon={<BookOpen/>} title="Materiale" desc="Regulamente, documente și materiale de instruire."/><Feature icon={<ClipboardList/>} title="Teste și examene" desc="Evaluări și verificarea cunoștințelor."/><Feature icon={<Radio/>} title="Anunțuri" desc="Comunicate și informații din partea conducerii."/></div>
         <div className="notice"><FileText size={18}/><span><b>Cont conectat.</b> Accesul la clase și departamente va fi afișat după configurarea rolurilor Discord.</span></div>
