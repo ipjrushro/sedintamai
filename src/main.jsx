@@ -256,28 +256,12 @@ function App() {
     setEndingMeeting(true); setMeetingError(''); setVoiceError('');
     try {
       const { data } = await supabase.auth.getSession();
-      const response = await fetch('/api/livekit/end', {
+      const response = await fetch('/api/meetings/end', {
         method: 'POST',
         headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ meetingId: activeMeeting.id }),
         cache: 'no-store',
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || `Nu am putut închide ședința (${response.status}).`);
-      if (liveRoomRef.current) { await liveRoomRef.current.disconnect(); liveRoomRef.current = null; }
-      setLiveRoom(null); setRoomMembers([]); setActiveMeeting(null); setMicEnabled(false); setShareEnabled(false);
-      setMeetings(current => current.filter(item => item.id !== activeMeeting.id));
-    } catch (err) { setVoiceError(err.message || 'Nu am putut închide ședința.'); }
-    finally { setEndingMeeting(false); }
-  };
-
-  const endMeeting = async () => {
-    if (!activeMeeting || !isLeader || endingMeeting) return;
-    if (!window.confirm('Sigur vrei să închizi această ședință pentru toți participanții?')) return;
-    setEndingMeeting(true); setMeetingError(''); setVoiceError('');
-    try {
-      const { data } = await supabase.auth.getSession();
-      const response = await fetch('/api/livekit/end', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ meetingId: activeMeeting.id }), cache: 'no-store' });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Nu am putut închide ședința (${response.status}).`);
       if (liveRoomRef.current) { await liveRoomRef.current.disconnect(); liveRoomRef.current = null; }
@@ -407,7 +391,7 @@ function App() {
             <button className="primary-action" type="submit"><Radio size={16}/> Creează și intră în ședință</button>
           </form>}
           {activeMeeting && <section className="voice-room">
-            <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}<div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}<button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Ieși din ședință</button></div></div></div>
+            <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}<button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Ieși din ședință</button></div></div>
             <div className="classroom-heading"><div><span className="card-kicker">SALĂ DE CONFERINȚĂ · {activeMeeting.department}</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.description || 'Ședință oficială Rush Romania'}</p></div><div className="classroom-attendance"><Users size={17}/><b>{Math.max(roomMembers.length, 1)}</b><span>ÎN SALĂ</span></div></div>
             <div className="classroom-layout"><div className="classroom-main"><div className="classroom-grid">
               <div className="classroom-person self"><div className="classroom-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon pornit':'Microfon oprit'}</span></div><span className={`mic-state ${micEnabled?'on':'off'}`}>{micEnabled?<Mic size={15}/>:<MicOff size={15}/>}</span><em>EU</em></div>
