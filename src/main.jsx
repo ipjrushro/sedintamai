@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { supabase } from './supabase';
-import { Shield, ShieldCheck, GraduationCap, CalendarDays, BookOpen, ClipboardList, Users, LogOut, LockKeyhole, ArrowUpRight, Menu, X, Radio, FileText } from 'lucide-react';
+import { Shield, ShieldCheck, CalendarDays, Users, LogOut, LockKeyhole, ArrowUpRight, Menu, X, Radio, FileText, ChevronRight, RefreshCw } from 'lucide-react';
 import './style.css';
 
 function App() {
@@ -12,6 +12,11 @@ function App() {
   const [rolesError, setRolesError] = useState('');
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [page, setPage] = useState('home');
+  const [participants, setParticipants] = useState([]);
+  const [participantsLoading, setParticipantsLoading] = useState(false);
+  const [participantsError, setParticipantsError] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('TOATE');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -126,6 +131,27 @@ function App() {
     return () => { cancelled = true; };
   }, [session]);
 
+  useEffect(() => {
+    if (!session || page !== 'participants' || !supabase) return;
+    let cancelled = false;
+    const load = async () => {
+      setParticipantsLoading(true); setParticipantsError('');
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        const response = await fetch('/api/discord/participants', { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, cache: 'no-store' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Eroare ${response.status}`);
+        if (!cancelled) setParticipants(result.members || []);
+      } catch (e) { if (!cancelled) setParticipantsError(e.message || 'Nu am putut încărca membrii.'); }
+      finally { if (!cancelled) setParticipantsLoading(false); }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [session, page]);
+
+  const navigate = (next) => { setPage(next); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
   const login = async () => {
     setError('');
     if (!supabase) { setError('Configurează mai întâi variabilele Supabase din Cloudflare.'); return; }
@@ -176,24 +202,39 @@ function App() {
     </main> : <main className="dashboard">
       <section className={`sidebar ${menuOpen?'open':''}`}>
         <div className="side-label">MENIU PRINCIPAL</div>
-        <a className="side-link active"><Shield size={17}/> Prezentare generală</a>
-        <a className="side-link"><CalendarDays size={17}/> Ședințe</a>
-        <a className="side-link"><BookOpen size={17}/> Materiale de studiu</a>
-        <a className="side-link"><ClipboardList size={17}/> Teste și examene</a>
-        <a className="side-link"><Users size={17}/> Participanți</a>
+        <button className={`side-link ${page==='home'?'active':''}`} onClick={()=>navigate('home')}><Shield size={17}/> Prezentare generală</button>
+        <button className={`side-link ${page==='meetings'?'active':''}`} onClick={()=>navigate('meetings')}><CalendarDays size={17}/> Ședințe</button>
+        <button className={`side-link ${page==='participants'?'active':''}`} onClick={()=>navigate('participants')}><Users size={17}/> Participanți</button>
         <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{profile?.display_name || session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department} · ${item.rank}`).join(' / ') : rolesLoading ? 'Se verifică rolurile Discord…' : (rolesError || 'Departament nealocat')}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
       </section>
       <section className="dash-content">
-        <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / PORTAL</div><h2>Bine ai venit.</h2><p>Acesta este centrul tău de instruire și activitate.</p></div><div className="status-chip"><i/> CONECTAT PRIN DISCORD</div></div>
-        <div className="welcome-card"><div><span className="card-kicker">CENTRUL DE PREGĂTIRE</span><h3>Disciplina. Pregătirea. Profesionalismul.</h3><p>Urmărește anunțurile, materialele și activitățile departamentului tău.</p></div><ShieldCheck size={78} strokeWidth={1}/></div>
-        <div className="section-title">SPAȚIUL TĂU DE LUCRU</div>
-        <div className="feature-grid"><Feature icon={<CalendarDays/>} title="Ședințe" desc="Programări și informații despre ședințele viitoare."/><Feature icon={<BookOpen/>} title="Materiale" desc="Regulamente, documente și materiale de instruire."/><Feature icon={<ClipboardList/>} title="Teste și examene" desc="Evaluări și verificarea cunoștințelor."/><Feature icon={<Radio/>} title="Anunțuri" desc="Comunicate și informații din partea conducerii."/></div>
-        <div className="notice"><FileText size={18}/><span><b>{rolesLoading ? 'Se verifică apartenența Discord…' : discordRoles?.departments?.length ? 'Roluri Discord confirmate.' : 'Cont conectat.'}</b> {rolesLoading ? 'Așteaptă verificarea rolurilor din serverul DISCORD MAI.' : discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department}: ${item.rank}`).join(' • ') : rolesError || 'Nu a fost identificat încă un rol de Poliție sau DIICOT pentru acest cont.'}</span></div>
+        {page==='home' && <>
+          <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / PORTAL</div><h2>Bine ai venit.</h2><p>Portalul oficial pentru ședințele Poliției și DIICOT.</p></div><div className="status-chip"><i/> CONECTAT PRIN DISCORD</div></div>
+          <div className="welcome-card"><div><span className="card-kicker">CENTRUL OPERAȚIONAL</span><h3>Coordonare. Comunicare. Prezență.</h3><p>Toate ședințele și informațiile departamentelor, într-un singur loc.</p></div><ShieldCheck size={78} strokeWidth={1}/></div>
+          <div className="section-title">ACCES RAPID</div>
+          <div className="feature-grid">
+            <button className="feature feature-button" onClick={()=>navigate('meetings')}><div className="feature-icon"><CalendarDays/></div><h3>Ședințe</h3><p>Programări, detalii și evidența ședințelor.</p><span className="feature-arrow"><ChevronRight/></span></button>
+            <button className="feature feature-button" onClick={()=>navigate('participants')}><div className="feature-icon"><Users/></div><h3>Participanți</h3><p>Registrul membrilor Poliției și DIICOT.</p><span className="feature-arrow"><ChevronRight/></span></button>
+          </div>
+          <div className="notice"><FileText size={18}/><span><b>{rolesLoading ? 'Se verifică apartenența Discord…' : discordRoles?.departments?.length ? 'Roluri Discord confirmate.' : 'Cont conectat.'}</b> {rolesLoading ? 'Așteaptă verificarea rolurilor din serverul DISCORD MAI.' : discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department}: ${item.rank}`).join(' • ') : rolesError || 'Nu a fost identificat încă un rol de Poliție sau DIICOT pentru acest cont.'}</span></div>
+        </>}
+        {page==='meetings' && <div className="page-wrap">
+          <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / ACTIVITATE</div><h2>Ședințe</h2><p>Calendarul ședințelor oficiale ale departamentelor.</p></div><div className="status-chip"><i/> PROGRAMĂRI OFICIALE</div></div>
+          <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Ședințele vor apărea aici</h3><p>Momentan nu există ședințe publicate. Zona este pregătită pentru programări, detalii și evidența prezenței.</p></div>
+        </div>}
+        {page==='participants' && <div className="page-wrap">
+          <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / EVIDENȚĂ</div><h2>Participanți</h2><p>Registrul membrilor identificați în serverul DISCORD MAI.</p></div><div className="status-chip"><i/> {participants.length} MEMBRI</div></div>
+          <div className="participants-toolbar"><div><b>Registru personal</b><span>Fotografiile și gradele sunt preluate din Discord.</span></div><div className="filter-tabs"><button className={departmentFilter==='TOATE'?'selected':''} onClick={()=>setDepartmentFilter('TOATE')}>Toți</button><button className={departmentFilter==='POLITIE'?'selected':''} onClick={()=>setDepartmentFilter('POLITIE')}>Poliție</button><button className={departmentFilter==='DIICOT'?'selected':''} onClick={()=>setDepartmentFilter('DIICOT')}>DIICOT</button></div></div>
+          {participantsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă membrii Discord…</h3><p>Preluăm gradele și fotografiile din server.</p></div> : participantsError ? <div className="empty-panel"><h3>Nu am putut încărca lista</h3><p>{participantsError}</p><button className="retry-button" onClick={()=>{setPage('home');setTimeout(()=>setPage('participants'),20)}}>Reîncearcă</button></div> : <div className="participant-grid">
+            {participants.filter(m=>departmentFilter==='TOATE'||m.departments.some(d=>d.department===departmentFilter)).map(m=><article className="member-card" key={m.id}><img className="member-avatar" src={m.avatar} alt="" loading="lazy"/><div className="member-info"><b>{m.username}</b><span className="member-call">{`CALL SIGN · ${m.callSign || 'NEATRIBUIT'}`}</span><div className="member-tags">{m.departments.filter(d=>departmentFilter==='TOATE'||d.department===departmentFilter).map(d=><span className={d.department==='DIICOT'?'tag-diicot':'tag-police'} key={d.department}>{d.department} · {d.rank}</span>)}</div></div></article>)}
+            {!participants.length && <div className="empty-panel"><h3>Nu au fost găsiți membri cu gradele configurate</h3><p>Verifică dacă botul este în server și dacă are acces la lista membrilor.</p></div>}
+          </div>}
+        </div>}
       </section>
     </main>}
     <footer className="footer"><span>© {new Date().getFullYear()} RUSH ROMANIA</span><span>PLATFORMĂ DE INSTRUIRE ȘI COORDONARE</span></footer>
   </div>;
 }
-function Feature({icon,title,desc}) { return <article className="feature"><div className="feature-icon">{icon}</div><h3>{title}</h3><p>{desc}</p><span className="feature-arrow">↗</span></article> }
+
 
 createRoot(document.getElementById('root')).render(<App/>);

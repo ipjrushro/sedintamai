@@ -119,3 +119,40 @@
   .hero h1 strong{display:block}
   .app-shell:after{opacity:.55}
 }
+
+
+/* Functional portal navigation and participant directory */
+.side-link{width:100%;font:inherit;text-align:left;cursor:pointer;background:transparent;color:inherit}
+.side-link:hover{background:rgba(94,151,190,.12);color:#eaf5ff}
+.feature-button{width:100%;text-align:left;color:inherit;cursor:pointer;font:inherit;position:relative}
+.feature-button:hover{transform:translateY(-3px);border-color:rgba(110,183,226,.42);background:linear-gradient(145deg,rgba(25,57,82,.7),rgba(8,20,32,.92))}
+.feature-arrow svg{width:17px;height:17px}
+.page-wrap{width:100%;animation:page-in .25s ease both}
+@keyframes page-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.empty-panel{margin-top:24px;min-height:290px;padding:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px solid rgba(123,174,207,.18);border-radius:15px;background:linear-gradient(145deg,rgba(17,37,55,.82),rgba(7,17,28,.88));box-shadow:0 20px 55px rgba(0,0,0,.18)}
+.empty-icon{width:66px;height:66px;display:grid;place-items:center;border:1px solid rgba(115,183,224,.28);border-radius:18px;background:rgba(53,112,151,.14);color:#9bc9e6;margin-bottom:18px}
+.empty-panel h3{margin:0;color:#e8f2fa;font:600 25px 'Barlow Condensed',sans-serif}
+.empty-panel p{max-width:520px;color:#8da4b8;font-size:13px;line-height:1.7;margin:10px 0 0}
+.participants-toolbar{margin:26px 0 16px;padding:17px 19px;display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid rgba(123,174,207,.17);border-radius:12px;background:rgba(13,29,44,.7)}
+.participants-toolbar>div:first-child b,.participants-toolbar>div:first-child span{display:block}
+.participants-toolbar>div:first-child b{font-size:13px;color:#e2eef7}
+.participants-toolbar>div:first-child span{font-size:11px;color:#7892a7;margin-top:4px}
+.filter-tabs{display:flex;gap:5px;padding:4px;border:1px solid rgba(124,168,196,.16);border-radius:9px;background:rgba(3,12,21,.55)}
+.filter-tabs button{border:0;border-radius:6px;padding:8px 13px;background:transparent;color:#91a7ba;font:600 10px 'DM Sans';cursor:pointer}
+.filter-tabs button.selected{background:linear-gradient(120deg,#285b80,#1b3c58);color:#edf7ff;box-shadow:0 3px 12px rgba(0,0,0,.2)}
+.participant-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.member-card{min-width:0;display:flex;align-items:flex-start;gap:13px;padding:15px;border:1px solid rgba(122,171,202,.17);border-radius:12px;background:linear-gradient(135deg,rgba(17,37,55,.88),rgba(7,17,28,.88));transition:transform .2s,border-color .2s}
+.member-card:hover{transform:translateY(-2px);border-color:rgba(105,174,216,.4)}
+.member-avatar{width:52px;height:52px;flex:0 0 52px;border-radius:15px;object-fit:cover;border:1px solid rgba(151,198,226,.32);background:#193149}
+.member-info{min-width:0;flex:1}
+.member-info>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e5f1f9;font-size:13px}
+.member-call{display:block;margin-top:5px;color:#6f91aa;font-size:8px;font-weight:700;letter-spacing:1.2px}
+.member-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.member-tags span{padding:5px 7px;border-radius:5px;font-size:8px;font-weight:700;letter-spacing:.35px;line-height:1.4}
+.tag-police{color:#a9d8f4;background:rgba(42,112,157,.19);border:1px solid rgba(74,152,198,.22)}
+.tag-diicot{color:#f0b4bd;background:rgba(147,49,66,.16);border:1px solid rgba(184,75,92,.24)}
+.retry-button{margin-top:18px;padding:10px 17px;border:1px solid rgba(112,177,216,.4);border-radius:7px;background:#1d4564;color:#e7f4ff;cursor:pointer}
+.spin{animation:spin 1s linear infinite;color:#9ac9e6}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:900px){.participant-grid{grid-template-columns:1fr}}
+@media(max-width:680px){.participants-toolbar{align-items:flex-start;flex-direction:column}.filter-tabs{width:100%}.filter-tabs button{flex:1}.empty-panel{padding:28px 18px;min-height:240px}.member-card{padding:12px}.member-avatar{width:46px;height:46px;flex-basis:46px}}
