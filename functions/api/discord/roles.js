@@ -67,7 +67,13 @@ export async function onRequestGet({ request, env }) {
   });
   if (!userResponse.ok) return json({ error: 'Sesiunea Discord a expirat. Conectează-te din nou.' }, 401);
   const user = await userResponse.json();
-  const discordId = user?.user_metadata?.provider_id || user?.user_metadata?.sub;
+  const discordIdentity = (user?.identities || []).find((identity) => identity.provider === 'discord');
+  const discordId =
+    user?.user_metadata?.provider_id ||
+    discordIdentity?.identity_data?.provider_id ||
+    discordIdentity?.identity_data?.sub ||
+    discordIdentity?.identity_data?.id ||
+    user?.user_metadata?.sub;
   if (!discordId || !/^\d{17,20}$/.test(String(discordId))) {
     return json({ error: 'Nu am putut identifica ID-ul Discord al contului.' }, 400);
   }
