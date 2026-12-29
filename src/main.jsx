@@ -7,6 +7,9 @@ import './style.css';
 function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [discordRoles, setDiscordRoles] = useState(null);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState('');
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState('');
@@ -72,9 +75,55 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session || !supabase) { setProfile(null); return; }
-    supabase.from('profiles').select('display_name, department, role').eq('id', session.user.id).maybeSingle()
-      .then(({ data }) => setProfile(data));
+    let cancelled = false;
+
+    const loadDiscordRoles = async () => {
+      if (!session || !supabase) {
+        setProfile(null);
+        setDiscordRoles(null);
+        setRolesError('');
+        setRolesLoading(false);
+        return;
+      }
+
+      setRolesLoading(true);
+      setRolesError('');
+      try {
+        // Use the current Supabase access token; the Worker validates it server-side.
+        const { data, error: tokenError } = await supabase.auth.getSession();
+        if (tokenError) throw tokenError;
+        const accessToken = data.session?.access_token;
+        if (!accessToken) throw new Error('Sesiunea nu mai este validă. Conectează-te din nou.');
+
+        const response = await fetch('/api/discord/roles', {
+          method: 'GET',
+          headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Verificarea rolurilor a eșuat (${response.status}).`);
+        if (!cancelled) {
+          setDiscordRoles(result);
+          setProfile({
+            display_name: result.username || session.user.user_metadata?.full_name || 'Membru Discord',
+            department: result.department,
+            role: result.rank,
+          });
+          if (result.member === false) setRolesError(result.message || 'Nu ești membru în serverul DISCORD MAI.');
+        }
+      } catch (err) {
+        console.error('Discord roles lookup failed:', err);
+        if (!cancelled) {
+          setDiscordRoles(null);
+          setRolesError(err?.message || 'Nu am putut verifica rolurile Discord.');
+        }
+      } finally {
+        if (!cancelled) setRolesLoading(false);
+      }
+    };
+
+    loadDiscordRoles();
+    return () => { cancelled = true; };
   }, [session]);
 
   const login = async () => {
@@ -132,14 +181,14 @@ function App() {
         <a className="side-link"><BookOpen size={17}/> Materiale de studiu</a>
         <a className="side-link"><ClipboardList size={17}/> Teste și examene</a>
         <a className="side-link"><Users size={17}/> Participanți</a>
-        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{profile?.department || 'Departament nealocat'}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
+        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{profile?.display_name || session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department} · ${item.rank}`).join(' / ') : rolesLoading ? 'Se verifică rolurile Discord…' : (rolesError || 'Departament nealocat')}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
       </section>
       <section className="dash-content">
         <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / PORTAL</div><h2>Bine ai venit.</h2><p>Acesta este centrul tău de instruire și activitate.</p></div><div className="status-chip"><i/> CONECTAT PRIN DISCORD</div></div>
         <div className="welcome-card"><div><span className="card-kicker">CENTRUL DE PREGĂTIRE</span><h3>Disciplina. Pregătirea. Profesionalismul.</h3><p>Urmărește anunțurile, materialele și activitățile departamentului tău.</p></div><ShieldCheck size={78} strokeWidth={1}/></div>
         <div className="section-title">SPAȚIUL TĂU DE LUCRU</div>
         <div className="feature-grid"><Feature icon={<CalendarDays/>} title="Ședințe" desc="Programări și informații despre ședințele viitoare."/><Feature icon={<BookOpen/>} title="Materiale" desc="Regulamente, documente și materiale de instruire."/><Feature icon={<ClipboardList/>} title="Teste și examene" desc="Evaluări și verificarea cunoștințelor."/><Feature icon={<Radio/>} title="Anunțuri" desc="Comunicate și informații din partea conducerii."/></div>
-        <div className="notice"><FileText size={18}/><span><b>Cont conectat.</b> Accesul la clase și departamente va fi afișat după configurarea rolurilor Discord.</span></div>
+        <div className="notice"><FileText size={18}/><span><b>{rolesLoading ? 'Se verifică apartenența Discord…' : discordRoles?.departments?.length ? 'Roluri Discord confirmate.' : 'Cont conectat.'}</b> {rolesLoading ? 'Așteaptă verificarea rolurilor din serverul DISCORD MAI.' : discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department}: ${item.rank}`).join(' • ') : rolesError || 'Nu a fost identificat încă un rol de Poliție sau DIICOT pentru acest cont.'}</span></div>
       </section>
     </main>}
     <footer className="footer"><span>© {new Date().getFullYear()} RUSH ROMANIA</span><span>PLATFORMĂ DE INSTRUIRE ȘI COORDONARE</span></footer>
