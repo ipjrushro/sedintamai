@@ -33,7 +33,6 @@ function App() {
   const [shareEnabled, setShareEnabled] = useState(false);
   const [moderationBusy, setModerationBusy] = useState('');
   const [endingMeeting, setEndingMeeting] = useState(false);
-  const [endingMeeting, setEndingMeeting] = useState(false);
   const [isLeader, setIsLeader] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const audioContainerRef = React.useRef(null);
