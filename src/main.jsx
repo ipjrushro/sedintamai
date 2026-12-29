@@ -82,8 +82,8 @@ function App() {
       <div className="hero-copy-column">
         <div className="eyebrow"><span className="live-dot"/> CENTRUL DE INSTRUIRE ȘI COORDONARE</div>
         <div className="hero-title">RUSH <span>ROMANIA</span></div>
-        <h1>DISCIPLINĂ. <strong>ONOARE. MISIUNE.</strong></h1>
-        <p className="hero-copy">Platforma centrală pentru instruirea, coordonarea și dezvoltarea personalului <b>Poliției</b> și <b>DIICOT</b>. Accesează resursele și activitățile departamentului tău într-un singur loc.</p>
+        <h1>ȘEDINȚE <strong>POLIȚIE / DIICOT</strong></h1>
+        <p className="hero-copy">Platforma oficială pentru <b>ședințele Poliției și DIICOT</b>. Consultă programările, participă la instruiri și urmărește anunțurile conducerii — toate într-un singur spațiu securizat.</p>
         <div className="login-panel">
           <div className="panel-heading"><LockKeyhole size={15}/> ACCES SECURIZAT ÎN PLATFORMĂ</div>
           <button className="discord-button" onClick={login}><span className="discord-symbol">◉</span> CONTINUĂ CU DISCORD <ArrowUpRight size={17}/></button>
@@ -96,15 +96,15 @@ function App() {
         <div className="visual-glow"/>
         <div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/>
         <div className="crest-platform">
-          <div className="crest-topline"><span/> RUSH ROMANIA <small>• SECURE ACCESS</small></div>
+          <div className="crest-topline"><span/> RUSH ROMANIA <small>• ȘEDINȚE OFICIALE</small></div>
           <div className="crest-core"><div className="crest-inner"><ShieldCheck size={104} strokeWidth={1.05}/><span>RR</span></div></div>
           <div className="crest-bottomline"><span className="crest-signal"/> SISTEM OPERAȚIONAL <b>ONLINE</b></div>
         </div>
-        <div className="hud-card hud-left"><Radio size={15}/><span><b>COMUNICARE</b><small>CANAL SECURIZAT</small></span><i/></div>
-        <div className="hud-card hud-right"><Shield size={15}/><span><b>PROTECȚIE</b><small>ACCES VERIFICAT</small></span></div>
-        <div className="visual-caption">ACADEMIA <b>RUSH</b><span>EST. 2026</span></div>
+        <div className="hud-card hud-left"><CalendarDays size={15}/><span><b>ȘEDINȚE</b><small>PROGRAM ȘI PREZENȚĂ</small></span><i/></div>
+        <div className="hud-card hud-right"><Shield size={15}/><span><b>POLIȚIE / DIICOT</b><small>ACCES VERIFICAT</small></span></div>
+        <div className="visual-caption">CENTRU <b>OPERAȚIONAL</b><span>RUSH ROMANIA</span></div>
       </div>
-      <div className="hero-bottom"><span><i/> PLATFORMĂ ACTIVĂ</span><span>INSTRUIRE <b>•</b> COORDONARE <b>•</b> PROFESIONALISM</span><span>BUCUREȘTI / ROMÂNIA</span></div>
+      <div className="hero-bottom"><span><i/> PLATFORMĂ ACTIVĂ</span><span>ȘEDINȚE <b>•</b> POLIȚIE <b>•</b> DIICOT</span><span>RUSH ROMANIA</span></div>
     </main> : <main className="dashboard">
       <section className={`sidebar ${menuOpen?'open':''}`}>
         <div className="side-label">MENIU PRINCIPAL</div>
