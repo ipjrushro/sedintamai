@@ -79,18 +79,32 @@ function App() {
     </header>
 
     {!session ? <main id="top" className="hero">
-      <div className="eyebrow"><span className="eyebrow-line"/> CENTRUL DE INSTRUIRE ȘI COORDONARE <span className="eyebrow-line"/></div>
-      <div className="hero-emblem"><div className="emblem-ring"><ShieldCheck size={66} strokeWidth={1.15}/><span>RR</span></div></div>
-      <div className="hero-title">RUSH <span>ROMANIA</span></div>
-      <h1>ȘEDINȚE <strong>POLIȚIE / DIICOT</strong></h1>
-      <p className="hero-copy">Platformă dedicată instruirii, ședințelor și pregătirii personalului.<br/>Conectează-te cu Discord pentru a continua.</p>
-      <div className="login-panel">
-        <div className="panel-heading"><LockKeyhole size={15}/> ACCES ÎN PLATFORMĂ</div>
-        <button className="discord-button" onClick={login}><span className="discord-symbol">◉</span> CONECTARE CU DISCORD <ArrowUpRight size={17}/></button>
-        <div className="panel-note"><span/> Autentificare securizată prin Discord OAuth2</div>
-        {error && <p className="error">{error}</p>}
+      <div className="hero-copy-column">
+        <div className="eyebrow"><span className="live-dot"/> CENTRUL DE INSTRUIRE ȘI COORDONARE</div>
+        <div className="hero-title">RUSH <span>ROMANIA</span></div>
+        <h1>DISCIPLINĂ. <strong>ONOARE. MISIUNE.</strong></h1>
+        <p className="hero-copy">Platforma centrală pentru instruirea, coordonarea și dezvoltarea personalului <b>Poliției</b> și <b>DIICOT</b>. Accesează resursele și activitățile departamentului tău într-un singur loc.</p>
+        <div className="login-panel">
+          <div className="panel-heading"><LockKeyhole size={15}/> ACCES SECURIZAT ÎN PLATFORMĂ</div>
+          <button className="discord-button" onClick={login}><span className="discord-symbol">◉</span> CONTINUĂ CU DISCORD <ArrowUpRight size={17}/></button>
+          <div className="panel-note"><span/> Autentificare securizată prin Discord OAuth2</div>
+          {error && <p className="error">{error}</p>}
+        </div>
+        <div className="hero-foot"><span>POLIȚIE</span><i/> <span>DIICOT</span><i/> <span>RUSH ROMANIA</span></div>
       </div>
-      <div className="hero-foot"><span>POLIȚIE</span><i/> <span>DIICOT</span><i/> <span>RUSH ROMANIA</span></div>
+      <div className="hero-visual" aria-hidden="true">
+        <div className="visual-glow"/>
+        <div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/>
+        <div className="crest-platform">
+          <div className="crest-topline"><span/> RUSH ROMANIA <small>• SECURE ACCESS</small></div>
+          <div className="crest-core"><div className="crest-inner"><ShieldCheck size={104} strokeWidth={1.05}/><span>RR</span></div></div>
+          <div className="crest-bottomline"><span className="crest-signal"/> SISTEM OPERAȚIONAL <b>ONLINE</b></div>
+        </div>
+        <div className="hud-card hud-left"><Radio size={15}/><span><b>COMUNICARE</b><small>CANAL SECURIZAT</small></span><i/></div>
+        <div className="hud-card hud-right"><Shield size={15}/><span><b>PROTECȚIE</b><small>ACCES VERIFICAT</small></span></div>
+        <div className="visual-caption">ACADEMIA <b>RUSH</b><span>EST. 2026</span></div>
+      </div>
+      <div className="hero-bottom"><span><i/> PLATFORMĂ ACTIVĂ</span><span>INSTRUIRE <b>•</b> COORDONARE <b>•</b> PROFESIONALISM</span><span>BUCUREȘTI / ROMÂNIA</span></div>
     </main> : <main className="dashboard">
       <section className={`sidebar ${menuOpen?'open':''}`}>
         <div className="side-label">MENIU PRINCIPAL</div>
