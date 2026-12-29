@@ -29,6 +29,7 @@ function App() {
   const [micEnabled, setMicEnabled] = useState(true);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStreams, setRemoteStreams] = useState({});
+  const [roomMembers, setRoomMembers] = useState([]);
   const [voiceError, setVoiceError] = useState('');
   const peerConnections = React.useRef({});
   const voiceChannel = React.useRef(null);
@@ -241,7 +242,10 @@ function App() {
           try { await peerConnections.current[payload.from]?.addIceCandidate(payload.candidate); } catch {}
         }
       }).on('presence', { event: 'sync' }, async () => {
-        const ids = Object.keys(channel.presenceState()).filter(id => id !== session.user.id);
+        const presence = channel.presenceState();
+        const members = Object.entries(presence).flatMap(([id, entries]) => (entries || []).map(entry => ({ id, name: entry.name || 'Participant' })));
+        setRoomMembers(members);
+        const ids = Object.keys(presence).filter(id => id !== session.user.id);
         for (const id of ids) {
           if (session.user.id < id) {
             const pc = makePeer(id); const offer = await pc.createOffer();
@@ -268,7 +272,7 @@ function App() {
     peerConnections.current = {};
     if (voiceChannel.current) { await supabase.removeChannel(voiceChannel.current); voiceChannel.current = null; }
     localStream?.getTracks().forEach(track => track.stop());
-    setLocalStream(null); setRemoteStreams({}); setActiveMeeting(null); setVoiceError('');
+    setLocalStream(null); setRemoteStreams({}); setRoomMembers([]); setActiveMeeting(null); setVoiceError('');
   };
 
   const toggleMic = () => {
@@ -357,12 +361,15 @@ function App() {
             <button className="primary-action" type="submit"><Radio size={16}/> Creează și intră în ședință</button>
           </form>}
           {activeMeeting && <section className="voice-room">
-            <div className="voice-room-head"><div><span className="live-pill"><i/> ÎN DIRECT</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.department} · Sala vocală</p></div><button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Părăsește sala</button></div>
-            <div className="voice-stage"><div className="voice-self"><div className="voice-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon activ':'Microfon oprit'}</span><small>GAZDA / PARTICIPANT</small></div>
-              {Object.entries(remoteStreams).map(([id,stream])=><RemoteAudio key={id} stream={stream} />)}
-              <div className="voice-empty">{Object.keys(remoteStreams).length ? `${Object.keys(remoteStreams).length} conexiuni audio` : 'Așteptăm conectarea celorlalți participanți…'}</div>
-            </div>
-            <div className="voice-controls"><button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button><span className="voice-secure"><Headphones size={15}/> Audio prin browser</span></div>
+            <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Ieși din ședință</button></div>
+            <div className="classroom-heading"><div><span className="card-kicker">SALĂ DE CONFERINȚĂ · {activeMeeting.department}</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.description || 'Ședință oficială Rush Romania'}</p></div><div className="classroom-attendance"><Users size={17}/><b>{Math.max(roomMembers.length, 1)}</b><span>ÎN SALĂ</span></div></div>
+            <div className="classroom-layout"><div className="classroom-main"><div className="classroom-grid">
+              <div className="classroom-person self"><div className="classroom-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon pornit':'Microfon oprit'}</span></div><span className={`mic-state ${micEnabled?'on':'off'}`}>{micEnabled?<Mic size={15}/>:<MicOff size={15}/>}</span><em>EU</em></div>
+              {roomMembers.filter(m => m.id !== session.user.id).map(member => <div className="classroom-person" key={member.id}><div className="classroom-avatar remote">{member.name.slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{member.name}</b><span>Conectat</span></div><span className="mic-state on"><Mic size={15}/></span></div>)}
+              {roomMembers.length <= 1 && <div className="classroom-waiting"><div className="waiting-rings"><Users size={27}/></div><b>Invită echipa în sală</b><span>Participanții care se conectează vor apărea aici automat.</span></div>}
+              </div></div><aside className="classroom-sidebar"><div className="classroom-side-title"><Users size={16}/> Participanți <b>{Math.max(roomMembers.length,1)}</b></div>{(roomMembers.length?roomMembers:[{id:session.user.id,name:profile?.display_name||'Tu'}]).map(member=><div className="classroom-member" key={member.id}><span>{member.name.slice(0,1).toUpperCase()}</span><div><b>{member.name}</b><small>{member.id===session.user.id?'Tu':'În sală'}</small></div>{member.id===session.user.id && (micEnabled?<Mic size={14}/>:<MicOff size={14}/>)}</div>)}<div className="classroom-secure"><ShieldCheck size={16}/> Conexiune audio prin browser</div></aside></div>
+            <div className="classroom-toolbar"><div className="toolbar-status"><span className="live-pulse"/> Sala este activă</div><button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button><button className="classroom-end" onClick={leaveMeeting}><PhoneOff size={18}/><span>Deconectare</span></button></div>
+            {Object.entries(remoteStreams).map(([id,stream])=><RemoteAudio key={id} stream={stream} />)}
           </section>}
           <div className="meeting-list-head"><div><span className="card-kicker">AGENDA OPERAȚIONALĂ</span><h3>Ședințe disponibile</h3></div><span className="meeting-total">{meetings.length} ȘEDINȚE</span></div>
           {meetingsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă ședințele…</h3></div> : meetings.length ? <div className="meeting-list">{meetings.map(meeting=><article className="meeting-card" key={meeting.id}><div className={`meeting-dept-icon ${meeting.department==='DIICOT'?'red':''}`}><CalendarDays size={21}/></div><div className="meeting-card-info"><div className="meeting-card-meta"><span>{meeting.department}</span><span><Clock3 size={12}/> {new Date(meeting.created_at).toLocaleString('ro-RO')}</span></div><h4>{meeting.title}</h4><p>{meeting.description || 'Ședință oficială Rush Romania.'}</p><small>Organizator: {meeting.host_name || 'Conducere'}</small></div><button className="join-button" onClick={()=>joinMeeting(meeting)}><Radio size={15}/> Conectează-te</button></article>)}</div> : <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Nu există ședințe active</h3><p>Poți începe o ședință nouă folosind butonul din partea de sus.</p></div>}
