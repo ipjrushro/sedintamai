@@ -224,10 +224,21 @@ function App() {
         </div>}
         {page==='participants' && <div className="page-wrap">
           <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / EVIDENȚĂ</div><h2>Participanți</h2><p>Registrul membrilor identificați în serverul DISCORD MAI.</p></div><div className="status-chip"><i/> {participants.length} MEMBRI</div></div>
-          <div className="participants-toolbar"><div><b>Registru personal</b><span>Fotografiile și gradele sunt preluate din Discord.</span></div><div className="filter-tabs"><button className={departmentFilter==='TOATE'?'selected':''} onClick={()=>setDepartmentFilter('TOATE')}>Toți</button><button className={departmentFilter==='POLITIE'?'selected':''} onClick={()=>setDepartmentFilter('POLITIE')}>Poliție</button><button className={departmentFilter==='DIICOT'?'selected':''} onClick={()=>setDepartmentFilter('DIICOT')}>DIICOT</button></div></div>
-          {participantsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă membrii Discord…</h3><p>Preluăm gradele și fotografiile din server.</p></div> : participantsError ? <div className="empty-panel"><h3>Nu am putut încărca lista</h3><p>{participantsError}</p><button className="retry-button" onClick={()=>{setPage('home');setTimeout(()=>setPage('participants'),20)}}>Reîncearcă</button></div> : <div className="participant-grid">
-            {participants.filter(m=>departmentFilter==='TOATE'||m.departments.some(d=>d.department===departmentFilter)).map(m=><article className="member-card" key={m.id}><img className="member-avatar" src={m.avatar} alt="" loading="lazy"/><div className="member-info"><b>{m.username}</b><span className="member-call">{`CALL SIGN · ${m.callSign || 'NEATRIBUIT'}`}</span><div className="member-tags">{m.departments.filter(d=>departmentFilter==='TOATE'||d.department===departmentFilter).map(d=><span className={d.department==='DIICOT'?'tag-diicot':'tag-police'} key={d.department}>{d.department} · {d.rank}</span>)}</div></div></article>)}
-            {!participants.length && <div className="empty-panel"><h3>Nu au fost găsiți membri cu gradele configurate</h3><p>Verifică dacă botul este în server și dacă are acces la lista membrilor.</p></div>}
+          <div className="directory-intro"><div><span className="card-kicker">REGISTRU OFICIAL</span><h3>Personalul departamentelor</h3><p>Structura și gradele sunt sincronizate cu serverul Discord.</p></div><div className="directory-total"><Users size={18}/><b>{participants.length}</b><span>MEMBRI IDENTIFICAȚI</span></div></div>
+          {participantsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă membrii Discord…</h3><p>Preluăm gradele și fotografiile din server.</p></div> : participantsError ? <div className="empty-panel"><h3>Nu am putut încărca lista</h3><p>{participantsError}</p><button className="retry-button" onClick={()=>{setPage('home');setTimeout(()=>setPage('participants'),20)}}>Reîncearcă</button></div> : <div className="department-columns">
+            {['POLITIE','DIICOT'].map(dept => {
+              const departmentMembers = participants.filter(m => (m.departments || []).some(d => d.department === dept));
+              return <section className={`department-panel ${dept==='DIICOT'?'department-diicot':''}`} key={dept}>
+                <header className="department-heading"><div className="department-emblem">{dept==='POLITIE'?<Shield size={23}/>:<ShieldCheck size={23}/>}</div><div><span>{dept==='POLITIE'?'STRUCTURĂ DE ORDINE PUBLICĂ':'DIRECȚIA DE INVESTIGARE'}</span><h3>{dept==='POLITIE'?'Poliție':'DIICOT'}</h3></div><b className="department-count">{departmentMembers.length}</b></header>
+                <div className="department-list">
+                  {departmentMembers.map(m => {
+                    const d = m.departments.find(item => item.department === dept);
+                    return <article className="member-card" key={`${dept}-${m.id}`}><img className="member-avatar" src={m.avatar} alt="" loading="lazy" onError={e=>{e.currentTarget.style.visibility='hidden'}}/><div className="member-info"><b>{m.username}</b><span className="member-call">{`CALL SIGN · ${m.callSign || 'NEATRIBUIT'}`}</span><span className={`member-rank ${dept==='DIICOT'?'rank-diicot':''}`}>{d.rank}</span></div></article>;
+                  })}
+                  {!departmentMembers.length && <div className="department-empty">Nu există membri cu roluri configurate în acest departament.</div>}
+                </div>
+              </section>;
+            })}
           </div>}
         </div>}
       </section>
