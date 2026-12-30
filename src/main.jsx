@@ -178,7 +178,7 @@ function App() {
     let cancelled = false;
     const loadMeetings = async () => {
       setMeetingsLoading(true); setMeetingError('');
-      const { data, error: queryError } = await supabase.from('meetings').select('*').order('created_at', { ascending: false });
+      const { data, error: queryError } = await supabase.from('meetings').select('*').eq('status', 'live').order('created_at', { ascending: false });
       if (!cancelled) {
         if (queryError) setMeetingError(queryError.message);
         else setMeetings(data || []);
@@ -351,7 +351,7 @@ function App() {
       setMeetings(current => current.filter(item => item.id !== closedMeetingId));
       setVoiceError(result.alreadyEnded ? 'Ședința era deja închisă. Sala a fost eliminată din sesiunea curentă.' : 'Ședința a fost închisă pentru toți participanții.');
       // Refresh the list from Supabase so the page cannot keep a stale live card.
-      const { data: freshMeetings, error: refreshError } = await supabase.from('meetings').select('*').order('created_at', { ascending: false });
+      const { data: freshMeetings, error: refreshError } = await supabase.from('meetings').select('*').eq('status', 'live').order('created_at', { ascending: false });
       if (!refreshError && freshMeetings) setMeetings(freshMeetings);
     } catch (err) { setVoiceError(err.message || 'Nu am putut închide ședința.'); }
     finally { setEndingMeeting(false); }
@@ -493,7 +493,7 @@ function App() {
             <div ref={audioContainerRef} className="livekit-audio-output" aria-hidden="true"/><div className="classroom-toolbar"><div className="toolbar-status"><span className="live-pulse"/> Sala este activă</div>{isLeader || roomMembers.find(m=>m.isLocal)?.canPublish ? <button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button> : <span className="toolbar-status">Microfon blocat de conducere</span>}<button className="voice-control" onClick={toggleScreenShare}><Video size={18}/><span>{shareEnabled?'Oprește partajarea':'Partajează ecranul'}</span></button><button className="leave-button" onClick={leaveMeeting}><PhoneOff size={18}/><span>Ieși din ședință</span></button></div>
           </section>}
           <div className="meeting-list-head"><div><span className="card-kicker">AGENDA OPERAȚIONALĂ</span><h3>Ședințe disponibile</h3></div><span className="meeting-total">{meetings.filter(meeting => meeting.status === 'live').length} ȘEDINȚE</span></div>
-          {meetingsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă ședințele…</h3></div> : meetings.length ? <div className="meeting-list">{meetings.map(meeting=><article className="meeting-card" key={meeting.id}><div className={`meeting-dept-icon ${meeting.department==='DIICOT'?'red':''}`}><CalendarDays size={21}/></div><div className="meeting-card-info"><div className="meeting-card-meta"><span>{meeting.department}</span><span><Clock3 size={12}/> {new Date(meeting.created_at).toLocaleString('ro-RO')}</span></div><h4>{meeting.title}</h4><p>{meeting.description || 'Ședință oficială Rush Romania.'}</p><small>Organizator: {meeting.host_name || 'Conducere'}</small></div><button className="join-button" onClick={()=>joinMeeting(meeting)}><Radio size={15}/> Conectează-te</button></article>)}</div> : <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Nu există ședințe active</h3><p>Poți începe o ședință nouă folosind butonul din partea de sus.</p></div>}
+          {meetingsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă ședințele…</h3></div> : meetings.some(meeting => meeting.status === 'live') ? <div className="meeting-list">{meetings.filter(meeting => meeting.status === 'live').map(meeting=><article className="meeting-card" key={meeting.id}><div className={`meeting-dept-icon ${meeting.department==='DIICOT'?'red':''}`}><CalendarDays size={21}/></div><div className="meeting-card-info"><div className="meeting-card-meta"><span>{meeting.department}</span><span><Clock3 size={12}/> {new Date(meeting.created_at).toLocaleString('ro-RO')}</span></div><h4>{meeting.title}</h4><p>{meeting.description || 'Ședință oficială Rush Romania.'}</p><small>Organizator: {meeting.host_name || 'Conducere'}</small></div><button className="join-button" onClick={()=>joinMeeting(meeting)}><Radio size={15}/> Conectează-te</button></article>)}</div> : <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Nu există ședințe active</h3><p>Poți începe o ședință nouă folosind butonul din partea de sus.</p></div>}
         </div>}
         {page==='participants' && <div className="page-wrap">
           <div className="dash-top"><div><div className="crumb">RUSH ROMANIA / EVIDENȚĂ</div><h2>Participanți</h2><p>Registrul membrilor identificați în serverul DISCORD MAI.</p></div><div className="status-chip"><i/> {participants.length} MEMBRI</div></div>
