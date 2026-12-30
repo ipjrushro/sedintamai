@@ -102,6 +102,9 @@ export async function onRequestGet({ request, env }) {
     member: true,
     discordId: String(discordId),
     username: member.user?.global_name || member.user?.username || user.user_metadata?.full_name || 'Membru Discord',
+    avatar: member.user?.avatar
+      ? `https://cdn.discordapp.com/avatars/${discordId}/${member.user.avatar}.${member.user.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`
+      : `https://cdn.discordapp.com/embed/avatars/${Number(member.user?.discriminator || 0) % 5}.png`,
     departments: matches,
     department: matches.length === 1 ? matches[0].department : null,
     rank: matches.length === 1 ? matches[0].rank : null,
