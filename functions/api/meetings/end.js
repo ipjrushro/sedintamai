@@ -18,7 +18,10 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json(), meetingId = String(body.meetingId || '');
     if (!/^[0-9a-f-]{36}$/i.test(meetingId)) return json({error:'ID-ul ședinței este invalid.'},400);
     const db = await fetch(`${env.VITE_SUPABASE_URL.replace(/\/$/,'')}/rest/v1/meetings?id=eq.${meetingId}&status=eq.live`, {method:'PATCH',headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:`Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,'content-type':'application/json',prefer:'return=representation'},body:JSON.stringify({status:'ended'})});
-    if (!db.ok) return json({error:`Nu am putut închide ședința în baza de date (${db.status}).`},502);
+    if (!db.ok) {
+      const detail = await db.text().catch(() => '');
+      return json({error:`Nu am putut închide ședința în baza de date (${db.status}). ${detail.slice(0, 500)}`},502);
+    }
     const updated = await db.json();
     if (!updated.length) return json({error:'Ședința este deja închisă sau nu mai există.'},409);
     const service = new RoomServiceClient(env.LIVEKIT_URL,env.LIVEKIT_API_KEY,env.LIVEKIT_API_SECRET);
