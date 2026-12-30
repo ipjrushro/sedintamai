@@ -1,4 +1,4 @@
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, TrackSource } from 'livekit-server-sdk';
 const GUILD_ID='1528758226252988488';
 const LEADERSHIP=new Set(['1528758226437275791','1528758226437275788','1528758226437275787','1528758226437275786','1528758226428891368','1528758226420633746','1528758226420633745','1528758226416435219']);
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
@@ -13,7 +13,7 @@ export async function onRequestPost({request,env}){try{
  const discordUser=member.user||{};
  const avatar=discordUser.avatar?`https://cdn.discordapp.com/avatars/${did}/${discordUser.avatar}.${discordUser.avatar.startsWith('a_')?'gif':'png'}?size=128`:`https://cdn.discordapp.com/embed/avatars/${Number(discordUser.discriminator||0)%5}.png`;
  // Everyone may publish microphone audio. Only leadership receives screen-share sources.
- const publishSources=leader?['microphone','camera','screen_share','screen_share_audio']:['microphone'];
+ const publishSources=leader?[TrackSource.MICROPHONE,TrackSource.CAMERA,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]:[TrackSource.MICROPHONE];
  const token=new AccessToken(env.LIVEKIT_API_KEY,env.LIVEKIT_API_SECRET,{identity:user.id,name,ttl:'2h',metadata:JSON.stringify({discordId:did,leader,avatar})});
  token.addGrant({roomJoin:true,room,canSubscribe:true,canPublish:true,canPublishSources:publishSources,canPublishData:true});
  return json({token:await token.toJwt(),url:env.LIVEKIT_URL,identity:user.id,name,leader,avatar});

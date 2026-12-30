@@ -1,4 +1,4 @@
-import { RoomServiceClient } from 'livekit-server-sdk';
+import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 const GUILD_ID='1528758226252988488';
 const LEADERSHIP=new Set(['1528758226437275791','1528758226437275788','1528758226437275787','1528758226437275786','1528758226428891368','1528758226420633746','1528758226420633745','1528758226416435219']);
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
@@ -11,7 +11,7 @@ export async function onRequestPost({request,env}){try{
  const body=await request.json(),room=String(body.room||''),participant=String(body.participant||''),allow=body.allow;if(!/^[\w-]{1,100}$/.test(room)||!participant||typeof allow!=='boolean')return json({error:'Date incomplete sau invalide.'},400);
  const svc=new RoomServiceClient(env.LIVEKIT_URL,env.LIVEKIT_API_KEY,env.LIVEKIT_API_SECRET);
  const target=await svc.getParticipant(room,participant);let metadata={};try{metadata=JSON.parse(target.metadata||'{}')}catch{}
- const sources=metadata.leader?['microphone','camera','screen_share','screen_share_audio']:['microphone'];
+ const sources=metadata.leader?[TrackSource.MICROPHONE,TrackSource.CAMERA,TrackSource.SCREEN_SHARE,TrackSource.SCREEN_SHARE_AUDIO]:[TrackSource.MICROPHONE];
  await svc.updateParticipant(room,participant,{permission:{canSubscribe:true,canPublish:allow,canPublishSources:allow?sources:[],canPublishData:true}});
  return json({ok:true,allow,participant});
  }catch(e){return json({error:e.message||'Eroare la moderare.'},500)}}
