@@ -209,11 +209,19 @@ function App() {
   };
 
   const syncRoomMembers = (room) => {
-    const members = [room.localParticipant, ...Array.from(room.remoteParticipants.values())].map((participant) => ({
-      id: participant.identity, name: participant.name || 'Membru Discord', isLocal: participant.isLocal,
-      canPublish: !!participant.permissions?.canPublish,
-      speaking: !!participant.isSpeaking,
-    }));
+    const members = [room.localParticipant, ...Array.from(room.remoteParticipants.values())].map((participant) => {
+      let metadata = {};
+      try { metadata = participant.metadata ? JSON.parse(participant.metadata) : {}; } catch {}
+      return {
+        id: participant.identity,
+        name: participant.name || 'Membru Discord',
+        avatar: metadata.avatar || '',
+        discordId: metadata.discordId || '',
+        isLocal: participant.isLocal,
+        canPublish: !!participant.permissions?.canPublish,
+        speaking: !!participant.isSpeaking,
+      };
+    });
     setRoomMembers(members);
   };
 
@@ -338,8 +346,13 @@ function App() {
       if (!response.ok) throw new Error(result.error || `Nu am putut închide ședința (${response.status}).`);
       if (liveRoomRef.current) { await liveRoomRef.current.disconnect(); liveRoomRef.current = null; }
       clearScreenShares();
+      const closedMeetingId = activeMeeting.id;
       setLiveRoom(null); setRoomMembers([]); setActiveMeeting(null); setMicEnabled(false); setShareEnabled(false);
-      setMeetings(current => current.filter(item => item.id !== activeMeeting.id));
+      setMeetings(current => current.filter(item => item.id !== closedMeetingId));
+      setVoiceError(result.alreadyEnded ? 'Ședința era deja închisă. Sala a fost eliminată din sesiunea curentă.' : 'Ședința a fost închisă pentru toți participanții.');
+      // Refresh the list from Supabase so the page cannot keep a stale live card.
+      const { data: freshMeetings, error: refreshError } = await supabase.from('meetings').select('*').order('created_at', { ascending: false });
+      if (!refreshError && freshMeetings) setMeetings(freshMeetings);
     } catch (err) { setVoiceError(err.message || 'Nu am putut închide ședința.'); }
     finally { setEndingMeeting(false); }
   };
@@ -468,10 +481,10 @@ function App() {
             <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}</div></div>
             <div className="classroom-heading"><div><span className="card-kicker">SALĂ DE CONFERINȚĂ · {activeMeeting.department}</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.description || 'Ședință oficială Rush Romania'}</p></div><div className="classroom-attendance"><Users size={17}/><b>{Math.max(roomMembers.length, 1)}</b><span>ÎN SALĂ</span></div></div>
             <div className="classroom-layout"><div className="classroom-main"><div className="classroom-grid">
-              <div className="classroom-person self"><div className="classroom-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon pornit':'Microfon oprit'}</span></div><span className={`mic-state ${micEnabled?'on':'off'}`}>{micEnabled?<Mic size={15}/>:<MicOff size={15}/>}</span><em>EU</em></div>
-              {roomMembers.filter(m => m.id !== session.user.id).map(member => <div className="classroom-person" key={member.id}><div className="classroom-avatar remote">{member.name.slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{member.name}</b><span>Conectat</span></div><span className="mic-state on"><Mic size={15}/></span></div>)}
+              <div className="classroom-person self"><div className="classroom-avatar">{roomMembers.find(m=>m.isLocal)?.avatar ? <img src={roomMembers.find(m=>m.isLocal).avatar} alt="" referrerPolicy="no-referrer"/> : (profile?.display_name||'R').slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{profile?.display_name || roomMembers.find(m=>m.isLocal)?.name || 'Tu'}</b><span>{micEnabled?'Microfon pornit':'Microfon oprit'}</span></div><span className={`mic-state ${micEnabled?'on':'off'}`}>{micEnabled?<Mic size={15}/>:<MicOff size={15}/>}</span><em>EU</em></div>
+              {roomMembers.filter(m => !m.isLocal).map(member => <div className="classroom-person" key={member.id}><div className="classroom-avatar remote">{member.avatar ? <img src={member.avatar} alt="" referrerPolicy="no-referrer"/> : member.name.slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{member.name}</b><span>Conectat</span></div><span className="mic-state on"><Mic size={15}/></span></div>)}
               {roomMembers.length <= 1 && <div className="classroom-waiting"><div className="waiting-rings"><Users size={27}/></div><b>Invită echipa în sală</b><span>Participanții care se conectează vor apărea aici automat.</span></div>}
-              </div></div><aside className="classroom-sidebar"><div className="classroom-side-title"><Users size={16}/> Participanți <b>{Math.max(roomMembers.length,1)}</b></div>{(roomMembers.length?roomMembers:[{id:session.user.id,name:profile?.display_name||'Tu'}]).map(member=><div className="classroom-member" key={member.id}><span>{member.name.slice(0,1).toUpperCase()}</span><div><b>{member.name}</b><small>{member.isLocal?'Tu':(member.canPublish?'Poate vorbi':'Microfon blocat')}</small></div>{member.id===session.user.id && (micEnabled?<Mic size={14}/>:<MicOff size={14}/>)}</div>)}<div className="classroom-secure"><ShieldCheck size={16}/> Conexiune audio prin browser</div></aside></div>
+              </div></div><aside className="classroom-sidebar"><div className="classroom-side-title"><Users size={16}/> Participanți <b>{Math.max(roomMembers.length,1)}</b></div>{(roomMembers.length?roomMembers:[{id:session.user.id,name:profile?.display_name||'Tu'}]).map(member=><div className="classroom-member" key={member.id}><span className="classroom-member-avatar">{member.avatar ? <img src={member.avatar} alt="" referrerPolicy="no-referrer"/> : member.name.slice(0,1).toUpperCase()}</span><div><b>{member.name}</b><small>{member.isLocal?'Tu':(member.canPublish?'Poate vorbi':'Microfon blocat')}</small></div>{member.id===session.user.id && (micEnabled?<Mic size={14}/>:<MicOff size={14}/>)}</div>)}<div className="classroom-secure"><ShieldCheck size={16}/> Conexiune audio prin browser</div></aside></div>
             <section className={`screen-share-stage ${screenShareCount ? 'has-share' : ''}`}>
               <div className="screen-share-stage-head"><div><span className="card-kicker">PREZENTARE LIVE</span><b>{screenShareCount ? 'Ecran partajat' : 'Spațiu de prezentare'}</b></div><span className={`screen-share-status ${screenShareCount ? 'active' : ''}`}><i/>{screenShareCount ? `${screenShareCount} PARTAJARE ACTIVĂ` : 'ÎN AȘTEPTAREA PARTAJĂRII'}</span></div>
               <div ref={screenShareContainerRef} className="screen-share-feeds" />
