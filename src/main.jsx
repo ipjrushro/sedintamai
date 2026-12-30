@@ -134,6 +134,7 @@ function App() {
           setDiscordRoles(result);
           setProfile({
             display_name: result.username || session.user.user_metadata?.full_name || 'Membru Discord',
+            avatar: result.avatar || '',
             department: result.department,
             role: result.rank,
           });
@@ -220,6 +221,7 @@ function App() {
         isLocal: participant.isLocal,
         canPublish: !!participant.permissions?.canPublish,
         microphoneEnabled: !!participant.isMicrophoneEnabled,
+        hasMicrophoneTrack: !!participant.getTrackPublication?.(Track.Source.Microphone),
         leader: !!metadata.leader,
         speaking: !!participant.isSpeaking,
       };
@@ -465,7 +467,7 @@ function App() {
         <button className={`side-link ${page==='home'?'active':''}`} onClick={()=>navigate('home')}><Shield size={17}/> Prezentare generală</button>
         <button className={`side-link ${page==='meetings'?'active':''}`} onClick={()=>navigate('meetings')}><CalendarDays size={17}/> Ședințe</button>
         <button className={`side-link ${page==='participants'?'active':''}`} onClick={()=>navigate('participants')}><Users size={17}/> Participanți</button>
-        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{(session.user.user_metadata?.full_name||'R').slice(0,1).toUpperCase()}</div><div><b>{profile?.display_name || session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department} · ${item.rank}`).join(' / ') : rolesLoading ? 'Se verifică rolurile Discord…' : (rolesError || 'Departament nealocat')}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
+        <div className="side-bottom"><div className="profile-mini"><div className="avatar">{profile?.avatar ? <img src={profile.avatar} alt="" referrerPolicy="no-referrer"/> : (profile?.display_name || session.user.user_metadata?.full_name || 'R').slice(0,1).toUpperCase()}</div><div><b>{profile?.display_name || session.user.user_metadata?.full_name || session.user.email || 'Membru'}</b><small>{discordRoles?.departments?.length ? discordRoles.departments.map(item => `${item.department} · ${item.rank}`).join(' / ') : rolesLoading ? 'Se verifică rolurile Discord…' : (rolesError || 'Departament nealocat')}</small></div></div><button className="logout" onClick={logout}><LogOut size={16}/> Deconectare</button></div>
       </section>
       <section className="dash-content">
         {page==='home' && <>
