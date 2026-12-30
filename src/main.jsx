@@ -36,6 +36,10 @@ function App() {
   const [isLeader, setIsLeader] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const audioContainerRef = React.useRef(null);
+  const screenShareContainerRef = React.useRef(null);
+  const screenShareNodesRef = React.useRef(new Map());
+  const pendingScreenSharesRef = React.useRef([]);
+  const [screenShareCount, setScreenShareCount] = useState(0);
   const liveRoomRef = React.useRef(null);
 
   useEffect(() => {
@@ -213,8 +217,60 @@ function App() {
     setRoomMembers(members);
   };
 
+  const mountScreenShare = (track, participant) => {
+    if (!track || track.kind !== Track.Kind.Video) return;
+    if (!screenShareContainerRef.current) {
+      if (!pendingScreenSharesRef.current.some(item => item.track === track)) pendingScreenSharesRef.current.push({ track, participant });
+      return;
+    }
+    const key = `${participant.identity}:${track.sid || track.mediaStreamTrack?.id || 'screen'}`;
+    if (screenShareNodesRef.current.has(key)) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'screen-share-feed';
+    const video = document.createElement('video');
+    video.autoplay = true; video.playsInline = true; video.muted = !!participant.isLocal;
+    const label = document.createElement('div');
+    label.className = 'screen-share-label';
+    label.textContent = `${participant.name || 'Participant'} · ${participant.isLocal ? 'Ecranul tău' : 'Partajare ecran'}`;
+    wrapper.append(video, label);
+    screenShareContainerRef.current.appendChild(wrapper);
+    track.attach(video);
+    screenShareNodesRef.current.set(key, { track, wrapper });
+    setScreenShareCount(screenShareNodesRef.current.size);
+  };
+
+  const unmountScreenShare = (track) => {
+    pendingScreenSharesRef.current = pendingScreenSharesRef.current.filter(item => item.track !== track);
+    for (const [key, item] of screenShareNodesRef.current.entries()) {
+      if (item.track === track) {
+        item.track.detach().forEach(element => element.remove());
+        item.wrapper.remove();
+        screenShareNodesRef.current.delete(key);
+      }
+    }
+    setScreenShareCount(screenShareNodesRef.current.size);
+  };
+
+  const clearScreenShares = () => {
+    pendingScreenSharesRef.current = [];
+    for (const item of screenShareNodesRef.current.values()) {
+      item.track.detach().forEach(element => element.remove());
+      item.wrapper.remove();
+    }
+    screenShareNodesRef.current.clear();
+    setScreenShareCount(0);
+  };
+
+  useEffect(() => {
+    if (!activeMeeting || !screenShareContainerRef.current || !pendingScreenSharesRef.current.length) return;
+    const pending = [...pendingScreenSharesRef.current];
+    pendingScreenSharesRef.current = [];
+    pending.forEach(item => mountScreenShare(item.track, item.participant));
+  }, [activeMeeting]);
+
   const joinMeeting = async (meeting) => {
     setVoiceError('');
+    clearScreenShares();
     try {
       const { data } = await supabase.auth.getSession();
       const accessToken = data.session?.access_token;
@@ -230,12 +286,28 @@ function App() {
       room.on(RoomEvent.ParticipantDisconnected, () => syncRoomMembers(room));
       room.on(RoomEvent.ParticipantPermissionsChanged, () => syncRoomMembers(room));
       room.on(RoomEvent.ActiveSpeakersChanged, () => syncRoomMembers(room));
-      room.on(RoomEvent.TrackSubscribed, (track) => {
+      room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (track.kind === Track.Kind.Audio && audioContainerRef.current) {
           const element = track.attach(); element.autoplay = true; audioContainerRef.current.appendChild(element);
         }
+        if (publication.source === Track.Source.ScreenShare) mountScreenShare(track, participant);
       });
-      room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach(el => el.remove()));
+      room.on(RoomEvent.LocalTrackPublished, (publication, participant) => {
+        if (publication.source === Track.Source.ScreenShare && publication.track) {
+          mountScreenShare(publication.track, participant || room.localParticipant);
+          setShareEnabled(true);
+        }
+      });
+      room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
+        if (publication.source === Track.Source.ScreenShare && publication.track) {
+          unmountScreenShare(publication.track);
+          setShareEnabled(false);
+        }
+      });
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) unmountScreenShare(track);
+        track.detach().forEach(el => el.remove());
+      });
       await room.connect(result.url, result.token);
       liveRoomRef.current = room; setLiveRoom(room); setIsLeader(!!result.leader);
       setMicEnabled(false); setActiveMeeting(meeting); syncRoomMembers(room);
@@ -265,6 +337,7 @@ function App() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Nu am putut închide ședința (${response.status}).`);
       if (liveRoomRef.current) { await liveRoomRef.current.disconnect(); liveRoomRef.current = null; }
+      clearScreenShares();
       setLiveRoom(null); setRoomMembers([]); setActiveMeeting(null); setMicEnabled(false); setShareEnabled(false);
       setMeetings(current => current.filter(item => item.id !== activeMeeting.id));
     } catch (err) { setVoiceError(err.message || 'Nu am putut închide ședința.'); }
@@ -273,6 +346,7 @@ function App() {
 
   const leaveMeeting = async () => {
     if (liveRoomRef.current) { await liveRoomRef.current.disconnect(); liveRoomRef.current = null; }
+    clearScreenShares();
     setLiveRoom(null); setRoomMembers([]); setActiveMeeting(null); setMicEnabled(false); setShareEnabled(false); setVoiceError('');
   };
 
@@ -391,14 +465,19 @@ function App() {
             <button className="primary-action" type="submit"><Radio size={16}/> Creează și intră în ședință</button>
           </form>}
           {activeMeeting && <section className="voice-room">
-            <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}<button className="leave-button" onClick={leaveMeeting}><PhoneOff size={16}/> Ieși din ședință</button></div></div>
+            <div className="classroom-topline"><div className="classroom-live"><span className="live-pulse"/> ȘEDINȚĂ ÎN DIRECT <span className="classroom-divider">/</span> RUSH ROMANIA</div><div className="classroom-top-actions">{isLeader && <button className="classroom-end" onClick={endMeeting} disabled={endingMeeting}><PhoneOff size={16}/> {endingMeeting?'Se închide…':'Închide ședința'}</button>}</div></div>
             <div className="classroom-heading"><div><span className="card-kicker">SALĂ DE CONFERINȚĂ · {activeMeeting.department}</span><h3>{activeMeeting.title}</h3><p>{activeMeeting.description || 'Ședință oficială Rush Romania'}</p></div><div className="classroom-attendance"><Users size={17}/><b>{Math.max(roomMembers.length, 1)}</b><span>ÎN SALĂ</span></div></div>
             <div className="classroom-layout"><div className="classroom-main"><div className="classroom-grid">
               <div className="classroom-person self"><div className="classroom-avatar">{(profile?.display_name||'R').slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{profile?.display_name || 'Tu'}</b><span>{micEnabled?'Microfon pornit':'Microfon oprit'}</span></div><span className={`mic-state ${micEnabled?'on':'off'}`}>{micEnabled?<Mic size={15}/>:<MicOff size={15}/>}</span><em>EU</em></div>
               {roomMembers.filter(m => m.id !== session.user.id).map(member => <div className="classroom-person" key={member.id}><div className="classroom-avatar remote">{member.name.slice(0,1).toUpperCase()}</div><div className="classroom-person-info"><b>{member.name}</b><span>Conectat</span></div><span className="mic-state on"><Mic size={15}/></span></div>)}
               {roomMembers.length <= 1 && <div className="classroom-waiting"><div className="waiting-rings"><Users size={27}/></div><b>Invită echipa în sală</b><span>Participanții care se conectează vor apărea aici automat.</span></div>}
               </div></div><aside className="classroom-sidebar"><div className="classroom-side-title"><Users size={16}/> Participanți <b>{Math.max(roomMembers.length,1)}</b></div>{(roomMembers.length?roomMembers:[{id:session.user.id,name:profile?.display_name||'Tu'}]).map(member=><div className="classroom-member" key={member.id}><span>{member.name.slice(0,1).toUpperCase()}</span><div><b>{member.name}</b><small>{member.isLocal?'Tu':(member.canPublish?'Poate vorbi':'Microfon blocat')}</small></div>{member.id===session.user.id && (micEnabled?<Mic size={14}/>:<MicOff size={14}/>)}</div>)}<div className="classroom-secure"><ShieldCheck size={16}/> Conexiune audio prin browser</div></aside></div>
-            <div ref={audioContainerRef} className="livekit-audio-output" aria-hidden="true"/><div className="classroom-toolbar"><div className="toolbar-status"><span className="live-pulse"/> Sala este activă</div>{isLeader || roomMembers.find(m=>m.isLocal)?.canPublish ? <button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button> : <span className="toolbar-status">Microfon blocat de conducere</span>}<button className="voice-control" onClick={toggleScreenShare}><Video size={18}/><span>{shareEnabled?'Oprește partajarea':'Partajează ecranul'}</span></button><button className="classroom-end" onClick={leaveMeeting}><PhoneOff size={18}/><span>Deconectare</span></button></div>
+            <section className={`screen-share-stage ${screenShareCount ? 'has-share' : ''}`}>
+              <div className="screen-share-stage-head"><div><span className="card-kicker">PREZENTARE LIVE</span><b>{screenShareCount ? 'Ecran partajat' : 'Spațiu de prezentare'}</b></div><span className={`screen-share-status ${screenShareCount ? 'active' : ''}`}><i/>{screenShareCount ? `${screenShareCount} PARTAJARE ACTIVĂ` : 'ÎN AȘTEPTAREA PARTAJĂRII'}</span></div>
+              <div ref={screenShareContainerRef} className="screen-share-feeds" />
+              {!screenShareCount && <div className="screen-share-empty"><div><Video size={25}/></div><b>Nicio prezentare în desfășurare</b><span>Când un participant partajează ecranul, prezentarea apare aici pentru toată sala.</span></div>}
+            </section>
+            <div ref={audioContainerRef} className="livekit-audio-output" aria-hidden="true"/><div className="classroom-toolbar"><div className="toolbar-status"><span className="live-pulse"/> Sala este activă</div>{isLeader || roomMembers.find(m=>m.isLocal)?.canPublish ? <button className={`voice-control ${micEnabled?'':'muted'}`} onClick={toggleMic}>{micEnabled?<Mic size={19}/>:<MicOff size={19}/>}<span>{micEnabled?'Oprește microfonul':'Pornește microfonul'}</span></button> : <span className="toolbar-status">Microfon blocat de conducere</span>}<button className="voice-control" onClick={toggleScreenShare}><Video size={18}/><span>{shareEnabled?'Oprește partajarea':'Partajează ecranul'}</span></button><button className="leave-button" onClick={leaveMeeting}><PhoneOff size={18}/><span>Ieși din ședință</span></button></div>
           </section>}
           <div className="meeting-list-head"><div><span className="card-kicker">AGENDA OPERAȚIONALĂ</span><h3>Ședințe disponibile</h3></div><span className="meeting-total">{meetings.filter(meeting => meeting.status === 'live').length} ȘEDINȚE</span></div>
           {meetingsLoading ? <div className="empty-panel"><RefreshCw className="spin" size={25}/><h3>Se încarcă ședințele…</h3></div> : meetings.length ? <div className="meeting-list">{meetings.map(meeting=><article className="meeting-card" key={meeting.id}><div className={`meeting-dept-icon ${meeting.department==='DIICOT'?'red':''}`}><CalendarDays size={21}/></div><div className="meeting-card-info"><div className="meeting-card-meta"><span>{meeting.department}</span><span><Clock3 size={12}/> {new Date(meeting.created_at).toLocaleString('ro-RO')}</span></div><h4>{meeting.title}</h4><p>{meeting.description || 'Ședință oficială Rush Romania.'}</p><small>Organizator: {meeting.host_name || 'Conducere'}</small></div><button className="join-button" onClick={()=>joinMeeting(meeting)}><Radio size={15}/> Conectează-te</button></article>)}</div> : <div className="empty-panel"><div className="empty-icon"><CalendarDays size={30}/></div><h3>Nu există ședințe active</h3><p>Poți începe o ședință nouă folosind butonul din partea de sus.</p></div>}
